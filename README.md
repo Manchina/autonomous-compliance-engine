@@ -39,7 +39,7 @@ The system replaces 3–7 day manual onboarding queues with autonomous, self-cor
 ## 📂 Repository Structure
 
 ```
-bold-hawking/
+autonomous-compliance-engine/
 ├── frontend/                 # React + Vite Control Plane Dashboard
 ├── api-server/               # Express REST API & WebSocket Gateway
 ├── kyx-agent/                # Autonomous Merchant Onboarding Worker
