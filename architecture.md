@@ -15,65 +15,59 @@ The Autonomous Compliance Engine replaces slow human compliance review queues wi
 
 ```mermaid
 flowchart TD
-    %% Users
-    Client[Compliance Officer / Admin\n(Web Dashboard)]
-    Merchant[Merchant\n(SMS/Email)]
+    Client["Compliance Officer / Admin<br/>(Web Dashboard)"]
+    Merchant["Merchant<br/>(SMS / Email)"]
     
-    %% Load Balancer
-    ALB[Application Load Balancer]
+    ALB["Application Load Balancer"]
     
-    %% Services
-    subgraph Frontend [Frontend Service]
-        UI[React + Vite SPA\nPort 5173]
+    subgraph Frontend["Frontend Service"]
+        UI["React + Vite SPA<br/>(Port 5173)"]
     end
     
-    subgraph API [API Gateway & Server]
-        APIServer[Node.js + Express\nPort 3001]
-        WS[Socket.io Gateway]
+    subgraph API["API Gateway & Server"]
+        APIServer["Node.js + Express API<br/>(Port 3001)"]
+        WS["Socket.io Real-time Gateway"]
     end
     
-    subgraph Workers [Autonomous Agents]
-        KYX[KYX Agent Worker\nNode.js]
-        Audit[Audit Agent Worker\nNode.js]
+    subgraph Workers["Autonomous Agents"]
+        KYX["KYX Agent Worker<br/>(Onboarding Pipeline)"]
+        Audit["Audit Agent Worker<br/>(Transaction Monitor)"]
     end
     
-    subgraph Mock [Mock Merchant Server]
-        MockServer[Express.js\nPort 3002]
-        MockRegistry[Mock Gov Registries\nPAN, GST, FSSAI]
+    subgraph Mock["Mock Merchant Environment"]
+        MockServer["Mock Server<br/>(Port 3002)"]
+        MockRegistry["Mock Registries<br/>(PAN, GSTIN, FSSAI)"]
     end
     
-    %% Data Layer
-    subgraph Data [Data Layer]
-        DB[(PostgreSQL\nRDS)]
+    subgraph Data["Data Layer"]
+        DB[("PostgreSQL Database<br/>(RDS)")]
     end
     
-    %% External Integrations
-    subgraph External [External Services]
-        LLM[OpenAI GPT-4o\n(LLM API)]
-        SMS[Twilio SMS API]
+    subgraph External["External Services"]
+        LLM["OpenAI GPT-4o API"]
+        SMS["Twilio SMS API"]
     end
     
-    %% Connections
     Client -->|HTTPS| ALB
     ALB --> UI
     ALB --> APIServer
     ALB --> WS
     
-    UI <-->|WebSocket| WS
-    UI <-->|REST API| APIServer
+    UI <-->|"WebSocket (Hot-Reload)"| WS
+    UI <-->|"REST API"| APIServer
     
-    APIServer <-->|Read/Write| DB
-    KYX <-->|Read/Write| DB
-    Audit <-->|Read/Write| DB
+    APIServer <-->|"Read / Write"| DB
+    KYX <-->|"Read / Write"| DB
+    Audit <-->|"Read / Write"| DB
     
-    KYX -->|Scrape/Scan| MockServer
-    KYX -->|Verify Docs| MockRegistry
-    KYX <-->|Prompt/Response| LLM
-    KYX <-->|Send/Receive| SMS
+    KYX -->|"Scrape Policies"| MockServer
+    KYX -->|"Verify Registries"| MockRegistry
+    KYX <-->|"Reasoning & Scoring"| LLM
+    KYX <-->|"Send / Receive SMS"| SMS
     
-    Audit <-->|Prompt/Response| LLM
+    Audit <-->|"Anomaly Explanations"| LLM
     
-    SMS <-->|Inbound/Outbound| Merchant
+    SMS <-->|"Self-Correction Comms"| Merchant
 ```
 
 ## 3. Service Descriptions
@@ -373,18 +367,18 @@ CREATE TABLE website_scrape_results (
 stateDiagram-v2
     [*] --> DocumentCollection
     
-    DocumentCollection --> RegistryVerification : All Docs Present
-    DocumentCollection --> DocumentCollection : Missing Docs (Send SMS)
+    DocumentCollection --> RegistryVerification : All Documents Present
+    DocumentCollection --> DocumentCollection : Missing Documents (Send SMS)
     
     RegistryVerification --> WebsiteScan : Checks Passed
-    RegistryVerification --> SelfCorrection : Name Mismatch / Invalid
+    RegistryVerification --> SelfCorrection : Name Mismatch or Invalid
     
     WebsiteScan --> RiskScoring
     
-    RiskScoring --> Approved : Score <= Low Threshold
-    RiskScoring --> ManualReview : Score == Medium Threshold
-    RiskScoring --> Rejected : Score >= Critical Threshold
-    RiskScoring --> SelfCorrection : Marginal Score w/ Correctable Issues
+    RiskScoring --> Approved : Low Risk Score
+    RiskScoring --> ManualReview : Medium Risk Score
+    RiskScoring --> Rejected : Critical Risk Score
+    RiskScoring --> SelfCorrection : Marginal Score with Issues
     
     SelfCorrection --> DocumentCollection : Merchant Responds
 ```
