@@ -1,0 +1,488 @@
+# Autonomous Compliance Engine: System Architecture
+
+**Document Version:** 1.0.0
+**Project:** Autonomous Compliance Engine
+**Target Audience:** Engineering, Product, Compliance Operations
+**Author:** Systems Architecture Team
+
+---
+
+## 1. Product Context
+
+The Autonomous Compliance Engine replaces slow human compliance review queues with self-correcting AI agents, managed via a no-code visual UI dashboard. Built with Razorpay's scale and rigorous compliance requirements in mind, this system automates Merchant Onboarding (KYC/KYB) and Transaction Monitoring, drastically reducing TAT (Turn Around Time) while maintaining strict adherence to RBI and CERT-In regulatory standards.
+
+## 2. System Architecture Diagram
+
+```mermaid
+flowchart TD
+    %% Users
+    Client[Compliance Officer / Admin\n(Web Dashboard)]
+    Merchant[Merchant\n(SMS/Email)]
+    
+    %% Load Balancer
+    ALB[Application Load Balancer]
+    
+    %% Services
+    subgraph Frontend [Frontend Service]
+        UI[React + Vite SPA\nPort 5173]
+    end
+    
+    subgraph API [API Gateway & Server]
+        APIServer[Node.js + Express\nPort 3001]
+        WS[Socket.io Gateway]
+    end
+    
+    subgraph Workers [Autonomous Agents]
+        KYX[KYX Agent Worker\nNode.js]
+        Audit[Audit Agent Worker\nNode.js]
+    end
+    
+    subgraph Mock [Mock Merchant Server]
+        MockServer[Express.js\nPort 3002]
+        MockRegistry[Mock Gov Registries\nPAN, GST, FSSAI]
+    end
+    
+    %% Data Layer
+    subgraph Data [Data Layer]
+        DB[(PostgreSQL\nRDS)]
+    end
+    
+    %% External Integrations
+    subgraph External [External Services]
+        LLM[OpenAI GPT-4o\n(LLM API)]
+        SMS[Twilio SMS API]
+    end
+    
+    %% Connections
+    Client -->|HTTPS| ALB
+    ALB --> UI
+    ALB --> APIServer
+    ALB --> WS
+    
+    UI <-->|WebSocket| WS
+    UI <-->|REST API| APIServer
+    
+    APIServer <-->|Read/Write| DB
+    KYX <-->|Read/Write| DB
+    Audit <-->|Read/Write| DB
+    
+    KYX -->|Scrape/Scan| MockServer
+    KYX -->|Verify Docs| MockRegistry
+    KYX <-->|Prompt/Response| LLM
+    KYX <-->|Send/Receive| SMS
+    
+    Audit <-->|Prompt/Response| LLM
+    
+    SMS <-->|Inbound/Outbound| Merchant
+```
+
+## 3. Service Descriptions
+
+### 3.1 API Server (Port 3001)
+The core backend service providing RESTful endpoints for the dashboard and managing real-time WebSocket connections. 
+- **Tech:** Node.js, Express.js, Socket.io
+- **Roles:** Serves as the central data gateway. Implements JWT authentication, role-based access control (RBAC), request validation, and CORS.
+- **WebSockets:** Pushes real-time updates (merchant status changes, agent actions, new alerts) to connected dashboard clients.
+
+### 3.2 KYX Agent Worker
+An autonomous daemon that manages the Merchant Onboarding pipeline.
+- **Tech:** Node.js, Puppeteer, Cheerio, OpenAI API.
+- **Roles:** Executes a 5-stage pipeline for document collection, registry verification, website scanning, risk scoring, and self-correction. Listens to configuration changes (e.g., risk thresholds) and hot-reloads them without downtime.
+
+### 3.3 Audit Agent Worker
+A continuous monitoring daemon for post-onboarding transaction analysis.
+- **Tech:** Node.js, OpenAI API, Puppeteer (for PDF generation).
+- **Roles:** Polls transactions for anomalies based on configurable rules (velocity, cross-border, dormancy spikes). Generates human-readable alerts via GPT-4o. Responsible for compiling and generating RBI PA and CERT-In incident reports.
+
+### 3.4 Frontend (Port 5173)
+The no-code visual UI dashboard for compliance officers.
+- **Tech:** React, Vite, Socket.io-client.
+- **Views:** Overview, Merchants, Rules Engine, Onboarding Pipeline, Alerts, Reports, Simulation Control.
+- **Features:** Real-time updates, rule editing (pushing to backend), metric visualizations.
+
+### 3.5 Mock Merchant Server (Port 3002)
+A simulation environment to test the autonomous agents safely.
+- **Tech:** Node.js, Express.js.
+- **Roles:** Serves generated fake merchant websites. Exposes mock government registry APIs (PAN, GST, FSSAI) to simulate both successful verifications and failure scenarios (e.g., name mismatches, expired licenses).
+
+## 4. Complete Database Schema
+
+```sql
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+CREATE TYPE user_role AS ENUM ('admin', 'compliance_officer', 'viewer');
+CREATE TABLE users (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    role user_role NOT NULL DEFAULT 'viewer',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE business_type_enum AS ENUM ('sole_proprietorship', 'partnership', 'pvt_ltd', 'llp', 'public_ltd');
+CREATE TYPE business_category_enum AS ENUM ('ecommerce', 'food', 'services', 'retail', 'travel', 'education');
+CREATE TYPE merchant_status AS ENUM ('pending', 'docs_collected', 'verifying', 'under_review', 'approved', 'rejected', 'suspended');
+CREATE TABLE merchants (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    business_name VARCHAR(255) NOT NULL,
+    legal_name VARCHAR(255) NOT NULL,
+    business_type business_type_enum NOT NULL,
+    category business_category_enum NOT NULL,
+    pan_number VARCHAR(10) NOT NULL,
+    gst_number VARCHAR(15) NOT NULL,
+    fssai_number VARCHAR(14),
+    website_url VARCHAR(255) NOT NULL,
+    contact_email VARCHAR(255) NOT NULL,
+    contact_phone VARCHAR(20) NOT NULL,
+    bank_account_number VARCHAR(50) NOT NULL,
+    bank_ifsc VARCHAR(11) NOT NULL,
+    bank_name VARCHAR(255) NOT NULL,
+    status merchant_status NOT NULL DEFAULT 'pending',
+    risk_score INTEGER CHECK (risk_score >= 0 AND risk_score <= 100),
+    onboarding_started_at TIMESTAMP WITH TIME ZONE,
+    onboarding_completed_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE doc_type_enum AS ENUM ('pan_card', 'gst_certificate', 'fssai_license', 'bank_statement', 'incorporation_cert', 'address_proof');
+CREATE TYPE verification_status_enum AS ENUM ('pending', 'verified', 'rejected', 'needs_resubmission');
+CREATE TABLE merchant_documents (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    merchant_id UUID REFERENCES merchants(id) ON DELETE CASCADE,
+    doc_type doc_type_enum NOT NULL,
+    file_path VARCHAR(512) NOT NULL,
+    verification_status verification_status_enum NOT NULL DEFAULT 'pending',
+    rejection_reason TEXT,
+    resubmission_count INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE check_type_enum AS ENUM ('pan_verification', 'gst_verification', 'fssai_verification', 'bank_verification', 'website_compliance', 'name_cross_match');
+CREATE TYPE check_status_enum AS ENUM ('pending', 'passed', 'failed', 'warning');
+CREATE TABLE verification_checks (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    merchant_id UUID REFERENCES merchants(id) ON DELETE CASCADE,
+    check_type check_type_enum NOT NULL,
+    status check_status_enum NOT NULL DEFAULT 'pending',
+    details JSONB,
+    checked_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE rule_category_enum AS ENUM ('onboarding', 'risk', 'monitoring', 'notifications');
+CREATE TYPE value_type_enum AS ENUM ('boolean', 'number', 'string', 'json');
+CREATE TABLE compliance_rules (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    rule_name VARCHAR(255) NOT NULL,
+    category rule_category_enum NOT NULL,
+    rule_key VARCHAR(255) UNIQUE NOT NULL,
+    value_type value_type_enum NOT NULL,
+    current_value JSONB NOT NULL,
+    default_value JSONB NOT NULL,
+    description TEXT,
+    is_active BOOLEAN DEFAULT TRUE,
+    updated_by UUID REFERENCES users(id),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE risk_tier_enum AS ENUM ('low', 'medium', 'high', 'critical');
+CREATE TYPE auto_action_enum AS ENUM ('approve', 'review', 'reject', 'suspend');
+CREATE TABLE risk_profiles (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tier_name risk_tier_enum NOT NULL,
+    min_score INTEGER NOT NULL,
+    max_score INTEGER NOT NULL,
+    auto_action auto_action_enum NOT NULL,
+    requires_review BOOLEAN DEFAULT FALSE,
+    review_sla_hours INTEGER NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE stage_enum AS ENUM ('document_collection', 'registry_verification', 'website_scan', 'risk_scoring', 'self_correction', 'completed', 'failed');
+CREATE TABLE onboarding_sessions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    merchant_id UUID REFERENCES merchants(id) ON DELETE CASCADE,
+    current_stage stage_enum NOT NULL DEFAULT 'document_collection',
+    stages_completed JSONB DEFAULT '[]'::jsonb,
+    agent_id VARCHAR(255),
+    started_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE action_type_enum AS ENUM ('document_request', 'registry_check', 'website_scrape', 'risk_score', 'sms_sent', 'correction_request', 'approval', 'rejection', 'escalation', 'alert_generated');
+CREATE TABLE agent_actions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    merchant_id UUID REFERENCES merchants(id) ON DELETE CASCADE,
+    onboarding_session_id UUID REFERENCES onboarding_sessions(id) ON DELETE CASCADE,
+    action_type action_type_enum NOT NULL,
+    input_data JSONB,
+    output_data JSONB,
+    llm_model VARCHAR(100),
+    llm_tokens_used INTEGER,
+    rule_id UUID REFERENCES compliance_rules(id),
+    decision VARCHAR(255),
+    confidence DECIMAL(5,4),
+    duration_ms INTEGER,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE sms_direction_enum AS ENUM ('outbound', 'inbound');
+CREATE TYPE sms_status_enum AS ENUM ('queued', 'sent', 'delivered', 'failed', 'received');
+CREATE TABLE sms_messages (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    merchant_id UUID REFERENCES merchants(id) ON DELETE CASCADE,
+    direction sms_direction_enum NOT NULL,
+    to_number VARCHAR(20) NOT NULL,
+    from_number VARCHAR(20) NOT NULL,
+    body TEXT NOT NULL,
+    status sms_status_enum NOT NULL,
+    twilio_sid VARCHAR(255),
+    simulated BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE txn_method_enum AS ENUM ('upi', 'card', 'netbanking', 'wallet');
+CREATE TYPE txn_status_enum AS ENUM ('success', 'failed', 'refunded', 'disputed');
+CREATE TABLE transactions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    merchant_id UUID REFERENCES merchants(id) ON DELETE CASCADE,
+    transaction_id VARCHAR(255) UNIQUE NOT NULL,
+    amount INTEGER NOT NULL, -- in paise
+    currency VARCHAR(3) DEFAULT 'INR',
+    method txn_method_enum NOT NULL,
+    status txn_status_enum NOT NULL,
+    customer_email VARCHAR(255),
+    customer_phone VARCHAR(20),
+    metadata JSONB,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE alert_type_enum AS ENUM ('velocity_breach', 'amount_threshold', 'chargeback_rate', 'dormancy_spike', 'cross_border', 'pattern_anomaly');
+CREATE TYPE severity_enum AS ENUM ('low', 'medium', 'high', 'critical');
+CREATE TYPE alert_status_enum AS ENUM ('active', 'acknowledged', 'dismissed', 'escalated');
+CREATE TABLE transaction_alerts (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    merchant_id UUID REFERENCES merchants(id) ON DELETE CASCADE,
+    transaction_id UUID REFERENCES transactions(id) ON DELETE CASCADE,
+    alert_type alert_type_enum NOT NULL,
+    severity severity_enum NOT NULL,
+    rule_id UUID REFERENCES compliance_rules(id),
+    details JSONB NOT NULL,
+    llm_explanation TEXT NOT NULL,
+    status alert_status_enum NOT NULL DEFAULT 'active',
+    acknowledged_by UUID REFERENCES users(id),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    resolved_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TYPE report_type_enum AS ENUM ('rbi_pa_compliance', 'cert_in_incident', 'monthly_summary', 'risk_assessment');
+CREATE TYPE report_format_enum AS ENUM ('pdf', 'html');
+CREATE TYPE report_status_enum AS ENUM ('generating', 'completed', 'failed');
+CREATE TABLE audit_reports (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    report_type report_type_enum NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    date_range_start TIMESTAMP WITH TIME ZONE NOT NULL,
+    date_range_end TIMESTAMP WITH TIME ZONE NOT NULL,
+    generated_by UUID REFERENCES users(id),
+    file_path VARCHAR(512),
+    format report_format_enum NOT NULL,
+    status report_status_enum NOT NULL DEFAULT 'generating',
+    metadata JSONB,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TYPE log_agent_type AS ENUM ('kyx', 'audit');
+CREATE TYPE log_severity AS ENUM ('debug', 'info', 'warn', 'error');
+CREATE TABLE agent_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    agent_type log_agent_type NOT NULL,
+    merchant_id UUID REFERENCES merchants(id) ON DELETE SET NULL,
+    event_type VARCHAR(255) NOT NULL,
+    severity log_severity NOT NULL,
+    message TEXT NOT NULL,
+    details JSONB,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE website_scrape_results (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    merchant_id UUID REFERENCES merchants(id) ON DELETE CASCADE,
+    url VARCHAR(512) NOT NULL,
+    pages_found JSONB NOT NULL, -- array of {path, title, found: boolean}
+    required_pages_present BOOLEAN NOT NULL,
+    content_analysis JSONB NOT NULL, -- LLM output
+    compliance_score INTEGER CHECK (compliance_score >= 0 AND compliance_score <= 100),
+    prohibited_items_found JSONB, -- JSON array
+    scraped_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+## 5. API Contract
+
+| Endpoint | Method | Role | Description | Request | Response |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| `/api/auth/register` | POST | None | Register new user | `{ email, password, name }` | `{ token, user }` |
+| `/api/auth/login` | POST | None | Authenticate user | `{ email, password }` | `{ token, user }` |
+| `/api/auth/me` | GET | Any | Get current user profile | - | `{ user }` |
+| `/api/merchants` | GET | Any | List merchants | `?page=1&status=pending` | `{ data: [...], total, pages }` |
+| `/api/merchants/:id` | GET | Any | Get merchant details | - | `{ merchant, documents, checks }` |
+| `/api/merchants` | POST | Admin | Create mock merchant | `{ business_name, ... }` | `{ merchant }` |
+| `/api/merchants/:id/status` | PATCH | Officer | Manual status override | `{ status, reason }` | `{ merchant }` |
+| `/api/rules` | GET | Any | List all active rules | - | `[ { rule } ]` |
+| `/api/rules/:category` | GET | Any | Get rules by category | - | `[ { rule } ]` |
+| `/api/rules/:id` | PUT | Admin | Update compliance rule | `{ current_value }` | `{ rule }` |
+| `/api/rules/history` | GET | Admin | View rule changes | - | `[ { audit_log } ]` |
+| `/api/onboarding/sessions` | GET | Any | List active sessions | - | `[ { session } ]` |
+| `/api/onboarding/sessions/:id` | GET | Any | Session details | - | `{ session, actions, logs }` |
+| `/api/onboarding/simulate` | POST | Admin | Start onboarding run | `{ merchant_id }` | `{ session }` |
+| `/api/alerts` | GET | Any | Get transaction alerts | `?status=active` | `{ data: [...], total }` |
+| `/api/alerts/:id/status` | PATCH | Officer | Manage alert state | `{ status }` | `{ alert }` |
+| `/api/reports/generate` | POST | Admin | Create audit report | `{ type, start, end }` | `{ report }` |
+| `/api/reports` | GET | Any | List generated reports | - | `[ { report } ]` |
+| `/api/reports/:id/download` | GET | Any | Download PDF/HTML | - | File Stream |
+| `/api/analytics/overview` | GET | Any | Top level metrics | - | `{ total_merchants, ... }` |
+| `/api/simulation/start` | POST | Admin | Start mock generators | `{ txns_per_min }` | `{ status: "running" }` |
+
+## 6. WebSocket Events (Socket.io)
+
+**Server → Client (Emissions):**
+- `config:updated`: Broadcast when rules change to sync UI instantly.
+- `merchant:status_changed`: Updates merchant list/kanban.
+- `onboarding:stage_changed`: Moves progress bars in real-time.
+- `agent:action`: Streams LLM decisions/reasoning to UI.
+- `alert:new`: Toast notification for new high-severity transaction breaches.
+- `agent:log`: For live terminal views in the UI.
+- `sms:sent` / `sms:received`: For live chat interfaces simulating merchant comms.
+
+**Client → Server (Subscriptions):**
+- `subscribe:merchant { merchant_id }`: Opt-in to detailed events for a specific merchant view.
+- `subscribe:onboarding { session_id }`: Stream LLM outputs for a specific run.
+- `unsubscribe`: Cleanup on unmount.
+
+## 7. Agent Logic & Workflows
+
+### 7.1 KYX Agent Worker (5-Stage Pipeline)
+```mermaid
+stateDiagram-v2
+    [*] --> DocumentCollection
+    
+    DocumentCollection --> RegistryVerification : All Docs Present
+    DocumentCollection --> DocumentCollection : Missing Docs (Send SMS)
+    
+    RegistryVerification --> WebsiteScan : Checks Passed
+    RegistryVerification --> SelfCorrection : Name Mismatch / Invalid
+    
+    WebsiteScan --> RiskScoring
+    
+    RiskScoring --> Approved : Score <= Low Threshold
+    RiskScoring --> ManualReview : Score == Medium Threshold
+    RiskScoring --> Rejected : Score >= Critical Threshold
+    RiskScoring --> SelfCorrection : Marginal Score w/ Correctable Issues
+    
+    SelfCorrection --> DocumentCollection : Merchant Responds
+```
+
+- **Stage 1 (Document Collection):** Determines required docs from `business_type`. Triggers simulated SMS via Twilio to request missing docs. Simulates merchant upload after delay.
+- **Stage 2 (Registry Verification):** Hits MockServer endpoints. Uses GPT-4o for fuzzy string matching across PAN, GST, and Bank Account names to handle minor typos.
+- **Stage 3 (Website Compliance):** Cheerio pulls HTML. Evaluates presence of /privacy, /terms. Feeds DOM excerpts to GPT-4o to check for prohibited products (crypto, gambling).
+- **Stage 4 (Risk Scoring):** Synthesizes all data. LLM outputs `risk_score` and `reasoning`. Compares against `compliance_rules` thresholds for routing.
+- **Stage 5 (Self-Correction):** If verification fails (e.g., blurry doc, mismatched name), Agent formulates a natural language SMS instruction, sends it, and waits for simulated correction.
+
+### 7.2 Audit Agent Worker (Transaction Monitoring)
+- **Polling:** Checks `transactions` table every 10s.
+- **Rules Engine:** Applies thresholds from `compliance_rules` (e.g., `velocity_threshold`, `single_txn_cap`, `dormancy_spike`).
+- **LLM Synthesis:** When a rule breaches, Agent queries GPT-4o with merchant history and the flagged transaction to generate a human-readable `llm_explanation` for the dashboard alert.
+- **Reporting:** Compiles historical data into structured JSON, prompts LLM to generate narrative sections (Root Cause Analysis, Impact), injects into HTML template, and uses Puppeteer to render `page.pdf()`.
+
+## 8. Key LLM Prompt Templates
+
+**1. Risk Scoring Synthesis**
+```text
+System: You are an expert risk underwriter for an Indian Payment Aggregator.
+User: Analyze this merchant profile and verification data.
+[Merchant JSON]
+[Verification Checks JSON]
+[Website Analysis JSON]
+Output a JSON object with:
+- risk_score: (0-100)
+- risk_factors: (Array of strings)
+- recommended_decision: ('approve', 'review', 'reject')
+- reasoning: (String explaining the score based on RBI PA guidelines)
+```
+
+**2. Website Compliance Analysis**
+```text
+System: Analyze the provided text content scraped from a merchant's website.
+User: Determine if the business violates acceptable use policies (e.g., gambling, adult content, unregulated crypto). Check for transparency (contact info).
+[Scraped Content]
+Output JSON: { "compliance_score": number, "prohibited_items_found": [], "missing_pages": [], "summary": string }
+```
+
+**3. Name Fuzzy Matching**
+```text
+System: Determine if these entity names represent the same legal individual/business despite formatting differences.
+User: Name 1: {pan_name}, Name 2: {gst_name}, Name 3: {bank_name}
+Output JSON: { "match": boolean, "confidence": number, "explanation": string }
+```
+
+## 9. Mock Data Generators
+Built into the Mock Server (`src/generators/`):
+- **Indian Businesses:** Realistic names (`Shri Balaji Enterprises`, `TechNova Solutions Pvt Ltd`).
+- **Identifiers:** Valid format Regex generators for PAN (`[A-Z]{5}[0-9]{4}[A-Z]{1}`), GSTIN, and FSSAI.
+- **Websites:** Express routes rendering static HTML templates mimicking standard e-commerce, travel, and retail sites.
+
+## 10. Project Structure
+```
+bold-hawking/
+├── frontend/                    # React + Vite UI
+├── api-server/                  # Express REST/WS Gateway
+├── kyx-agent/                   # Onboarding Worker
+├── audit-agent/                 # Monitoring Worker
+├── mock-merchant-server/        # Simulation Environment
+├── docker-compose.yml           # Local dev orchestrator
+├── architecture.md              # This document
+└── plan.md                      # Implementation phases
+```
+
+## 11. Deployment Architecture
+- **AWS ECS (Fargate):** Containerized deployment for API Server, Workers, and Mock Server.
+- **AWS RDS:** Managed PostgreSQL database for reliability.
+- **AWS ALB:** Application Load Balancer routing to the API Server and serving the static Frontend.
+- **AWS Systems Manager:** Parameter Store for secure secret management (Twilio keys, OpenAI keys).
+
+## 12. Security Considerations
+- **Auth:** JWT access tokens (15m expiry) + HttpOnly refresh tokens.
+- **Data Protection:** bcrypt (salt rounds = 12) for passwords.
+- **Headers & Protection:** Helmet.js, rate limiting, and CORS strict whitelisting.
+- **Database:** Strict parameterized queries via `pg` or an ORM to prevent SQLi.
+
+## 13. Design System (Razorpay-inspired)
+
+```css
+/* Color Palette */
+:root {
+  --primary: #012652;        /* Prussian Blue */
+  --primary-light: #1A3A6B;  
+  --accent: #0D94FB;         /* Dodger Blue */
+  --accent-light: #E8F4FD;   
+  --surface: #F7F9FC;        
+  --card: #FFFFFF;           
+  --text-primary: #1B2733;   
+  --text-secondary: #6B7B8D; 
+  --success: #1CB464;        
+  --warning: #F5A623;        
+  --danger: #E5483F;         
+}
+
+/* Typography */
+font-family: 'Inter', sans-serif;
+```
+---
+*End of Architecture Document.*
