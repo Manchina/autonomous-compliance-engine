@@ -15,59 +15,109 @@ The Autonomous Compliance Engine replaces slow human compliance review queues wi
 
 ```mermaid
 flowchart TD
-    Client["Compliance Officer / Admin<br/>(Web Dashboard)"]
-    Merchant["Merchant<br/>(SMS / Email)"]
-    
-    ALB["Application Load Balancer"]
-    
-    subgraph Frontend["Frontend Service"]
-        UI["React + Vite SPA<br/>(Port 5173)"]
+    %% Actors
+    Officer["Compliance Officer / Risk Lead<br/>(Web Control Plane)"]
+    MerchantUser["Merchant Applicant<br/>(SMS / Mobile)"]
+
+    ALB["AWS Application Load Balancer / Reverse Proxy"]
+
+    %% Frontend Layer
+    subgraph Frontend["Frontend Service (React + Vite SPA • Port 5173)"]
+        direction TB
+        RuleEngineUI["Visual No-Code Rule Engine<br/>(Live Toggles, Sliders, Hot-Reload)"]
+        LiveOnboardingUI["KYX Onboarding Live Stream<br/>(5-Stage Pipeline, LLM Stream)"]
+        MonitoringFeedUI["Continuous Monitoring Feed<br/>(Velocity, Spikes, Anomaly Alerts)"]
+        ReportsPortalUI["Regulatory Reports Portal<br/>(RBI PA & CERT-In One-Click PDF)"]
     end
-    
-    subgraph API["API Gateway & Server"]
-        APIServer["Node.js + Express API<br/>(Port 3001)"]
-        WS["Socket.io Real-time Gateway"]
+
+    %% API Gateway & Control Layer
+    subgraph APIGateway["API Gateway & Management Server (Express • Port 3001)"]
+        direction TB
+        AuthRBAC["JWT Auth & RBAC Manager<br/>(Admin, Compliance Officer, Viewer)"]
+        RESTControllers["REST Controllers<br/>(/merchants, /rules, /alerts, /reports)"]
+        ConfigEventBus["Config Event Bus<br/>(Instant Hot-Reload Trigger)"]
+        SocketIOGateway["Socket.io Real-time Gateway<br/>(Bi-directional Event Streaming)"]
+        PDFRendererService["Puppeteer PDF Compiler<br/>(RBI / CERT-In Formatter)"]
     end
-    
-    subgraph Workers["Autonomous Agents"]
-        KYX["KYX Agent Worker<br/>(Onboarding Pipeline)"]
-        Audit["Audit Agent Worker<br/>(Transaction Monitor)"]
+
+    %% Autonomous Agents
+    subgraph KYXWorker["KYX Autonomous Onboarding Worker (Node.js)"]
+        direction TB
+        DocQualityEngine["Stage 1: Doc Ingestion & OCR<br/>(Blur & Format Quality Scan)"]
+        RegistryCrossMatcher["Stage 2: Registry Cross-Matcher<br/>(PAN, GSTN, MCA, Penny Drop)"]
+        WebsiteComplianceScraper["Stage 3: Website Policy Scraper<br/>(Cheerio/Puppeteer Policy Check)"]
+        RiskUnderwriter["Stage 4: GPT-4o Risk Underwriter<br/>(Dynamic 0-100 Scoring & Rules)"]
+        SelfCorrectionLoop["Stage 5: Self-Correction Engine<br/>(Interactive SMS Correction Loop)"]
     end
-    
-    subgraph Mock["Mock Merchant Environment"]
-        MockServer["Mock Server<br/>(Port 3002)"]
-        MockRegistry["Mock Registries<br/>(PAN, GSTIN, FSSAI)"]
+
+    subgraph AuditWorker["Continuous Audit & Monitoring Worker (Node.js)"]
+        direction TB
+        VelocityDetector["Hourly Velocity & Cap Monitor<br/>(Sliding Window Calculations)"]
+        SpikePatternDetector["Dormancy & Chargeback Monitor<br/>(Trailing Window Anomaly Rules)"]
+        AuditReportCompiler["Regulatory Report Compiler<br/>(Data Aggregator for RBI/CERT-In)"]
     end
-    
-    subgraph Data["Data Layer"]
-        DB[("PostgreSQL Database<br/>(RDS)")]
+
+    %% Mock Simulation Environment
+    subgraph MockEnv["Mock Simulation Environment (Port 3002)"]
+        direction TB
+        MockGovRegistries["Simulated Gov Registries<br/>• NSDL PAN API<br/>• GSTN Taxpayer API<br/>• FSSAI Licensing API<br/>• NPCI Penny-Drop API"]
+        SyntheticWebsites["Synthetic Merchant Websites<br/>• E-Commerce / Retail / Food<br/>• Policy Pages (/terms, /privacy)<br/>• Prohibited Keyword Injection"]
     end
-    
-    subgraph External["External Services"]
-        LLM["OpenAI GPT-4o API"]
-        SMS["Twilio SMS API"]
+
+    %% Data & Storage Layer
+    subgraph DataLayer["Persistence & Storage Layer"]
+        DB[("PostgreSQL 15 Database (RDS)<br/>• users & rbac_roles<br/>• merchants & merchant_documents<br/>• compliance_rules (Config State)<br/>• verification_checks & agent_actions<br/>• transactions & transaction_alerts<br/>• audit_reports & agent_logs")]
+        PDFStorage[("Generated Reports Storage<br/>(PDF Artifacts & Export Logs)")]
     end
-    
-    Client -->|HTTPS| ALB
-    ALB --> UI
-    ALB --> APIServer
-    ALB --> WS
-    
-    UI <-->|"WebSocket (Hot-Reload)"| WS
-    UI <-->|"REST API"| APIServer
-    
-    APIServer <-->|"Read / Write"| DB
-    KYX <-->|"Read / Write"| DB
-    Audit <-->|"Read / Write"| DB
-    
-    KYX -->|"Scrape Policies"| MockServer
-    KYX -->|"Verify Registries"| MockRegistry
-    KYX <-->|"Reasoning & Scoring"| LLM
-    KYX <-->|"Send / Receive SMS"| SMS
-    
-    Audit <-->|"Anomaly Explanations"| LLM
-    
-    SMS <-->|"Self-Correction Comms"| Merchant
+
+    %% External Services
+    subgraph ExternalServices["External Cloud & AI Services"]
+        OpenAIGPT4["OpenAI GPT-4o API<br/>• Risk Reasoning & Underwriting<br/>• Website Content Analysis<br/>• Anomaly Diagnostic Explanations<br/>• Name Fuzzy Matching"]
+        TwilioService["Twilio SMS Gateway<br/>(Live Outbound & Inbound SMS)"]
+    end
+
+    %% User Connections
+    Officer -->|"HTTPS / WSS"| ALB
+    ALB --> Frontend
+    ALB --> APIGateway
+
+    %% Frontend to API
+    RuleEngineUI -->|"Rule Updates (PUT /api/rules)"| RESTControllers
+    LiveOnboardingUI <-->|"Live Stream & Actions"| SocketIOGateway
+    MonitoringFeedUI <-->|"Real-time Alert Feed"| SocketIOGateway
+    ReportsPortalUI -->|"Trigger Export (POST /api/reports)"| RESTControllers
+
+    %% Control Plane Event Flow (Hot-Reload)
+    RESTControllers --> ConfigEventBus
+    ConfigEventBus -->|"Save Current Value"| DB
+    ConfigEventBus -->|"Broadcast config:updated"| SocketIOGateway
+    SocketIOGateway -.->|"Hot-Reload Rules (No Restart)"| KYXWorker
+    SocketIOGateway -.->|"Hot-Reload Rules (No Restart)"| AuditWorker
+
+    %% API Server to Data
+    RESTControllers <-->|"Read / Write State"| DB
+    PDFRendererService -->|"Store Rendered PDF"| PDFStorage
+
+    %% KYX Agent Data Flows
+    KYXWorker <-->|"Fetch Rules & Store Actions"| DB
+    DocQualityEngine --> RegistryCrossMatcher
+    RegistryCrossMatcher --> WebsiteComplianceScraper
+    WebsiteComplianceScraper --> RiskUnderwriter
+    RiskUnderwriter --> SelfCorrectionLoop
+
+    RegistryCrossMatcher <-->|"Verify Legal Identifiers"| MockGovRegistries
+    WebsiteComplianceScraper <-->|"Scrape DOM & Policies"| SyntheticWebsites
+    RiskUnderwriter <-->|"Reasoning Prompts & Scores"| OpenAIGPT4
+    SelfCorrectionLoop <-->|"Send Correction SMS"| TwilioService
+    TwilioService <-->|"SMS Self-Correction"| MerchantUser
+
+    %% Audit Agent Data Flows
+    AuditWorker <-->|"Poll Txns & Evaluate Rules"| DB
+    VelocityDetector --> AuditReportCompiler
+    SpikePatternDetector --> AuditReportCompiler
+    SpikePatternDetector <-->|"Generate Incident Narrative"| OpenAIGPT4
+    AuditWorker -->|"Push Anomaly Alerts"| SocketIOGateway
+    AuditReportCompiler -->|"HTML Data Payload"| PDFRendererService
 ```
 
 ## 3. Service Descriptions
