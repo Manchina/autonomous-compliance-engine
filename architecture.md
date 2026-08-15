@@ -485,6 +485,8 @@ Built into the Mock Server (`src/generators/`):
 ## 10. Project Structure
 ```
 autonomous-compliance-engine/
+├── docs/                        # Compliance specs & scraping architecture
+│   └── scraping-and-compliance-sources.md
 ├── frontend/                    # React + Vite UI
 ├── api-server/                  # Express REST/WS Gateway
 ├── kyx-agent/                   # Onboarding Worker
