@@ -30,9 +30,9 @@ The system replaces 3–7 day manual onboarding queues with autonomous, self-cor
 - **Frontend**: React, Vite, Socket.io-client, Lucide Icons, Recharts, Tailwind/CSS
 - **Backend API Server**: Node.js, Express, Socket.io, JWT, bcrypt
 - **Autonomous Agents**: Node.js, OpenAI GPT-4o, Cheerio, Puppeteer
-- **Database**: PostgreSQL (UUIDs, JSONB, strict ENUMs & audit logs)
+- **Database**: Neon Serverless PostgreSQL (Scale-to-zero compute, instant branching, UUIDs, JSONB, strict ENUMs & audit logs)
 - **External Comms**: Twilio SMS integration + self-correction simulation
-- **Deployment**: Docker Compose / AWS (ECS + RDS)
+- **Deployment**: Neon DB + Minimal EC2 / AWS Lambda + Vercel / CloudFront (Near-zero idle cost)
 
 ---
 

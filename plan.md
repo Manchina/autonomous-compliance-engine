@@ -17,12 +17,12 @@ ComplianceAI Engine is a production-grade fintech compliance automation platform
 | :--- | :--- | :--- |
 | **Frontend** | React, Vite | Fast HMR, component-driven UI, modern ecosystem. |
 | **Backend** | Node.js, Express.js | High concurrency, ubiquitous JavaScript/TypeScript integration. |
-| **Database** | PostgreSQL | ACID compliance, relational integrity essential for fintech audit trails. |
-| **AI / LLM** | OpenAI GPT-4o | Superior reasoning for risk scoring and document analysis. |
+| **Database** | Neon Serverless PostgreSQL | ACID compliance, auto-scaling, scale-to-zero idle compute cost for demos. |
+| **AI / LLM** | OpenAI GPT-4o / GPT-4o-mini | Superior reasoning for risk scoring with prompt caching & compact JSON schemas. |
 | **Messaging / Real-time** | Socket.io (WebSocket) | Low-latency bi-directional communication for hot-reloads and live feeds. |
 | **External Integrations**| Twilio, Cheerio, Puppeteer | Real SMS, web scraping for compliance checks, and PDF generation. |
 | **Auth & Security** | JWT, bcrypt | Stateless, secure authentication with RBAC. |
-| **Deployment** | AWS (EC2/ECS, RDS) | Production-ready infrastructure. |
+| **Deployment** | Neon DB + Minimal EC2 / Lambda + Vercel / S3 | Production-ready quality with near-zero idle infrastructure cost. |
 
 ## 3. System Architecture
 
@@ -137,7 +137,7 @@ The system is designed around actual Indian regulatory frameworks to demonstrate
 | 7 | Puppeteer for PDF + scraping | PDFKit, jsPDF, Playwright | Puppeteer is versatile enough to handle both high-fidelity HTML-to-PDF rendering and complex website scraping. |
 | 8 | JWT + bcrypt auth | Session-based (Redis), OAuth | Industry standard, stateless, and easily maps to the required RBAC model. |
 | 9 | Fake merchant site generator | Scraping real merchant URLs | Ensures a controlled, predictable demo environment without relying on external sites that may change or block scrapers. |
-| 10| PostgreSQL | MongoDB, SQLite | Relational integrity and complex querying are critical for compliance audit trails. Postgres is the production standard. |
+| 10| Neon Serverless PostgreSQL | AWS RDS, MongoDB, SQLite | Relational integrity and complex querying are critical for compliance audit trails. Neon DB provides full Postgres compatibility with zero idle compute cost, auto-scaling, and instant database branching. |
 
 ## 8. Assumptions
 
@@ -146,13 +146,13 @@ The system is designed around actual Indian regulatory frameworks to demonstrate
 3. **Controlled Scraping**: Website scraping targets the internal mock server.
 4. **Async Comms**: Twilio SMS sends real messages; merchant responses are auto-simulated internally after configurable delays to progress the pipeline.
 5. **Scale**: The system is optimized for demo scale (hundreds to low thousands of merchants).
-6. **Environment**: OpenAI API keys and AWS infrastructure (or Docker locally) are available.
+6. **Environment**: OpenAI API key, Neon PostgreSQL database URL, and minimal compute (EC2/Lambda/local Docker) are available.
 
 ## 9. Implementation Phases
 
 ### Phase 1: Foundation (Infrastructure + Database)
 - Initialize mono-repo/service directories with `package.json`.
-- Create `docker-compose.yml` (PostgreSQL, PgAdmin).
+- Create `docker-compose.yml` (PostgreSQL local / Neon DB cloud config).
 - Design and apply complete database schema.
 - Create connection pools and ORM/Query builder setup.
 - Build seed scripts with realistic Indian merchant data profiles.
@@ -204,7 +204,7 @@ The system is designed around actual Indian regulatory frameworks to demonstrate
 ### Phase 8: Polish & Deploy
 - Add animations, transitions, and loading states.
 - Hardening: error handling, edge cases, fallback UI.
-- Deploy to AWS (EC2/ECS + RDS).
+- Deploy to Neon Serverless PostgreSQL + Minimal EC2 / AWS Lambda / Vercel.
 - Write comprehensive `README.md` with setup instructions.
 - Prepare demo script / video walkthrough.
 

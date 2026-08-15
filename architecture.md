@@ -66,7 +66,7 @@ flowchart TD
 
     %% Data & Storage Layer
     subgraph DataLayer["Persistence & Storage Layer"]
-        DB[("PostgreSQL 15 Database (RDS)<br/>• users & rbac_roles<br/>• merchants & merchant_documents<br/>• compliance_rules (Config State)<br/>• verification_checks & agent_actions<br/>• transactions & transaction_alerts<br/>• audit_reports & agent_logs")]
+        DB[("Neon Serverless PostgreSQL<br/>• users & rbac_roles<br/>• merchants & merchant_documents<br/>• compliance_rules (Config State)<br/>• verification_checks & agent_actions<br/>• transactions & transaction_alerts<br/>• audit_reports & agent_logs")]
         PDFStorage[("Generated Reports Storage<br/>(PDF Artifacts & Export Logs)")]
     end
 
@@ -495,11 +495,13 @@ bold-hawking/
 └── plan.md                      # Implementation phases
 ```
 
-## 11. Deployment Architecture
-- **AWS ECS (Fargate):** Containerized deployment for API Server, Workers, and Mock Server.
-- **AWS RDS:** Managed PostgreSQL database for reliability.
-- **AWS ALB:** Application Load Balancer routing to the API Server and serving the static Frontend.
-- **AWS Systems Manager:** Parameter Store for secure secret management (Twilio keys, OpenAI keys).
+## 11. Deployment & Cost-Optimized Architecture
+Designed for production-level quality at near-zero idle infrastructure cost:
+- **Database (Neon Serverless PostgreSQL):** Managed serverless PostgreSQL with auto-scaling and scale-to-zero when idle. Zero fixed hourly RDS cost.
+- **Compute (Minimal EC2 / AWS Lambda / App Runner):** Single compact containerized host (e.g., `t4g.small` / `t4g.micro` or AWS Lambda container functions) running API Server, Workers, and Mock Services.
+- **Frontend Hosting:** Vercel / Cloudflare Pages / AWS S3 + CloudFront (free tier / zero maintenance edge delivery).
+- **LLM Token Optimization:** OpenAI GPT-4o / GPT-4o-mini using structured JSON schemas and prompt caching to eliminate token waste.
+- **Secrets & Config:** AWS Systems Manager Parameter Store or `.env` environment injection.
 
 ## 12. Security Considerations
 - **Auth:** JWT access tokens (15m expiry) + HttpOnly refresh tokens.
