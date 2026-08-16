@@ -28,9 +28,10 @@ The system replaces 3–7 day manual onboarding queues with autonomous, self-cor
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: React, Vite, Socket.io-client, Lucide Icons, Recharts, Tailwind/CSS
-- **Backend API Server**: Node.js, Express, Socket.io, JWT, bcrypt
-- **Autonomous Agents**: Node.js, OpenAI GPT-4o, Cheerio, Puppeteer
+- **Language**: TypeScript (End-to-end type safety across Frontend, Backend, and Agent workers)
+- **Frontend**: React, Vite (TypeScript), Socket.io-client, Lucide Icons, Recharts, Tailwind/CSS
+- **Backend API Server**: Node.js, Express (TypeScript), Socket.io, JWT, bcrypt
+- **Autonomous Agents**: Node.js (TypeScript), OpenAI GPT-4o, Cheerio, Puppeteer
 - **Database**: Neon Serverless PostgreSQL (Scale-to-zero compute, instant branching, UUIDs, JSONB, strict ENUMs & audit logs)
 - **External Comms**: Twilio SMS integration + self-correction simulation
 - **Deployment**: Neon DB + Minimal EC2 / AWS Lambda + Vercel / CloudFront (Near-zero idle cost)
@@ -41,13 +42,12 @@ The system replaces 3–7 day manual onboarding queues with autonomous, self-cor
 
 ```
 autonomous-compliance-engine/
-├── docs/                     # Detailed Compliance, Scraping & Regulatory Specs
-│   └── scraping-and-compliance-sources.md
-├── frontend/                 # React + Vite Control Plane Dashboard
-├── api-server/               # Express REST API & WebSocket Gateway
-├── kyx-agent/                # Autonomous Merchant Onboarding Worker
-├── audit-agent/              # Continuous Monitoring & Regulatory Report Worker
-├── mock-merchant-server/     # Mock Merchant Sites & Registry API Simulator
+├── docs/                     # Compliance specs & regulatory documentation
+├── frontend/                 # React + Vite (TypeScript) Control Plane Dashboard
+├── api-server/               # Express REST API & WebSocket Gateway (TypeScript)
+├── kyx-agent/                # Autonomous Merchant Onboarding Worker (TypeScript)
+├── audit-agent/              # Continuous Monitoring & Regulatory Report Worker (TypeScript)
+├── mock-merchant-server/     # Mock Merchant Sites & Registry API Simulator (TypeScript)
 ├── docker-compose.yml        # Multi-service local orchestrator
 ├── plan.md                   # Full implementation plan & product roadmap
 ├── architecture.md           # Deep-dive system architecture & SQL schema

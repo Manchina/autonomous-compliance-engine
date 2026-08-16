@@ -22,7 +22,7 @@ flowchart TD
     ALB["AWS Application Load Balancer / Reverse Proxy"]
 
     %% Frontend Layer
-    subgraph Frontend["Frontend Service (React + Vite SPA • Port 5173)"]
+    subgraph Frontend["Frontend Service (React + Vite TypeScript SPA • Port 5173)"]
         direction TB
         RuleEngineUI["Visual No-Code Rule Engine<br/>(Live Toggles, Sliders, Hot-Reload)"]
         LiveOnboardingUI["KYX Onboarding Live Stream<br/>(5-Stage Pipeline, LLM Stream)"]
@@ -31,7 +31,7 @@ flowchart TD
     end
 
     %% API Gateway & Control Layer
-    subgraph APIGateway["API Gateway & Management Server (Express • Port 3001)"]
+    subgraph APIGateway["API Gateway & Management Server (Node.js + Express TypeScript • Port 3001)"]
         direction TB
         AuthRBAC["JWT Auth & RBAC Manager<br/>(Admin, Compliance Officer, Viewer)"]
         RESTControllers["REST Controllers<br/>(/merchants, /rules, /alerts, /reports)"]
@@ -41,7 +41,7 @@ flowchart TD
     end
 
     %% Autonomous Agents
-    subgraph KYXWorker["KYX Autonomous Onboarding Worker (Node.js)"]
+    subgraph KYXWorker["KYX Autonomous Onboarding Worker (Node.js + TypeScript)"]
         direction TB
         DocQualityEngine["Stage 1: Doc Ingestion & OCR<br/>(Blur & Format Quality Scan)"]
         RegistryCrossMatcher["Stage 2: Registry Cross-Matcher<br/>(PAN, GSTN, MCA, Penny Drop)"]
@@ -50,7 +50,7 @@ flowchart TD
         SelfCorrectionLoop["Stage 5: Self-Correction Engine<br/>(Interactive SMS Correction Loop)"]
     end
 
-    subgraph AuditWorker["Continuous Audit & Monitoring Worker (Node.js)"]
+    subgraph AuditWorker["Continuous Audit & Monitoring Worker (Node.js + TypeScript)"]
         direction TB
         VelocityDetector["Hourly Velocity & Cap Monitor<br/>(Sliding Window Calculations)"]
         SpikePatternDetector["Dormancy & Chargeback Monitor<br/>(Trailing Window Anomaly Rules)"]
@@ -58,7 +58,7 @@ flowchart TD
     end
 
     %% Mock Simulation Environment
-    subgraph MockEnv["Mock Simulation Environment (Port 3002)"]
+    subgraph MockEnv["Mock Simulation Environment (Node.js + TypeScript • Port 3002)"]
         direction TB
         MockGovRegistries["Simulated Gov Registries<br/>• NSDL PAN API<br/>• GSTN Taxpayer API<br/>• FSSAI Licensing API<br/>• NPCI Penny-Drop API"]
         SyntheticWebsites["Synthetic Merchant Websites<br/>• E-Commerce / Retail / Food<br/>• Policy Pages (/terms, /privacy)<br/>• Prohibited Keyword Injection"]
@@ -124,29 +124,29 @@ flowchart TD
 
 ### 3.1 API Server (Port 3001)
 The core backend service providing RESTful endpoints for the dashboard and managing real-time WebSocket connections. 
-- **Tech:** Node.js, Express.js, Socket.io
+- **Tech:** TypeScript, Node.js, Express.js, Socket.io
 - **Roles:** Serves as the central data gateway. Implements JWT authentication, role-based access control (RBAC), request validation, and CORS.
 - **WebSockets:** Pushes real-time updates (merchant status changes, agent actions, new alerts) to connected dashboard clients.
 
 ### 3.2 KYX Agent Worker
 An autonomous daemon that manages the Merchant Onboarding pipeline.
-- **Tech:** Node.js, Puppeteer, Cheerio, OpenAI API.
+- **Tech:** TypeScript, Node.js, Puppeteer, Cheerio, OpenAI API.
 - **Roles:** Executes a 5-stage pipeline for document collection, registry verification, website scanning, risk scoring, and self-correction. Listens to configuration changes (e.g., risk thresholds) and hot-reloads them without downtime.
 
 ### 3.3 Audit Agent Worker
 A continuous monitoring daemon for post-onboarding transaction analysis.
-- **Tech:** Node.js, OpenAI API, Puppeteer (for PDF generation).
+- **Tech:** TypeScript, Node.js, OpenAI API, Puppeteer (for PDF generation).
 - **Roles:** Polls transactions for anomalies based on configurable rules (velocity, cross-border, dormancy spikes). Generates human-readable alerts via GPT-4o. Responsible for compiling and generating RBI PA and CERT-In incident reports.
 
 ### 3.4 Frontend (Port 5173)
 The no-code visual UI dashboard for compliance officers.
-- **Tech:** React, Vite, Socket.io-client.
+- **Tech:** TypeScript, React, Vite, Socket.io-client.
 - **Views:** Overview, Merchants, Rules Engine, Onboarding Pipeline, Alerts, Reports, Simulation Control.
 - **Features:** Real-time updates, rule editing (pushing to backend), metric visualizations.
 
 ### 3.5 Mock Merchant Server (Port 3002)
 A simulation environment to test the autonomous agents safely.
-- **Tech:** Node.js, Express.js.
+- **Tech:** TypeScript, Node.js, Express.js.
 - **Roles:** Serves generated fake merchant websites. Exposes mock government registry APIs (PAN, GST, FSSAI) to simulate both successful verifications and failure scenarios (e.g., name mismatches, expired licenses).
 
 ## 4. Complete Database Schema
@@ -485,13 +485,12 @@ Built into the Mock Server (`src/generators/`):
 ## 10. Project Structure
 ```
 autonomous-compliance-engine/
-├── docs/                        # Compliance specs & scraping architecture
-│   └── scraping-and-compliance-sources.md
-├── frontend/                    # React + Vite UI
-├── api-server/                  # Express REST/WS Gateway
-├── kyx-agent/                   # Onboarding Worker
-├── audit-agent/                 # Monitoring Worker
-├── mock-merchant-server/        # Simulation Environment
+├── docs/                        # Compliance specs & regulatory documentation
+├── frontend/                    # React + Vite (TypeScript) UI
+├── api-server/                  # Express REST/WS Gateway (TypeScript)
+├── kyx-agent/                   # Onboarding Worker (TypeScript)
+├── audit-agent/                 # Monitoring Worker (TypeScript)
+├── mock-merchant-server/        # Simulation Environment (TypeScript)
 ├── docker-compose.yml           # Local dev orchestrator
 ├── architecture.md              # This document
 └── plan.md                      # Implementation phases

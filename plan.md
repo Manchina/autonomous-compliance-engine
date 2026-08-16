@@ -15,8 +15,8 @@ ComplianceAI Engine is a production-grade fintech compliance automation platform
 
 | Layer | Technologies | Justification |
 | :--- | :--- | :--- |
-| **Frontend** | React, Vite | Fast HMR, component-driven UI, modern ecosystem. |
-| **Backend** | Node.js, Express.js | High concurrency, ubiquitous JavaScript/TypeScript integration. |
+| **Frontend** | React, Vite (TypeScript) | Fast HMR, type-safe component-driven UI, modern ecosystem. |
+| **Backend & Workers** | Node.js, Express.js (TypeScript) | End-to-end type safety, high concurrency, strict compliance data models. |
 | **Database** | Neon Serverless PostgreSQL | ACID compliance, auto-scaling, scale-to-zero idle compute cost for demos. |
 | **AI / LLM** | OpenAI GPT-4o / GPT-4o-mini | Superior reasoning for risk scoring with prompt caching & compact JSON schemas. |
 | **Messaging / Real-time** | Socket.io (WebSocket) | Low-latency bi-directional communication for hot-reloads and live feeds. |
@@ -130,7 +130,7 @@ The system is designed around actual Indian regulatory frameworks to demonstrate
 |---|---|---|---|
 | 1 | Modular services with shared DB | Microservices (polyglot/multi-DB), Redis event-driven | Demo scale doesn't require distributed DB complexity. Shared Postgres ensures transactional consistency for critical compliance data. |
 | 2 | WebSocket config push (hot-reload) | DB polling, File watching | Most impressive for a demo — instant visual feedback in the UI and zero agent restart time. |
-| 3 | Node.js + Express | Python/FastAPI, Go | Maximizes language cohesion (JS/TS everywhere), speeding up development for a portfolio project. |
+| 3 | TypeScript (Node.js + React) | Python/FastAPI, Go, Vanilla JS | End-to-end type safety across DB models, API payloads, compliance rules, and agent event streams, eliminating runtime schema bugs. |
 | 4 | GPT-4o for all AI tasks | Rule-based heuristics, Hybrid small models | Real AI reasoning (handling edge cases in docs/sites) is the primary technical differentiator. |
 | 5 | Simulated government APIs | Real API integrations (e.g., Setu, Karza) | Real APIs require paid accounts, KYC, and are subject to downtime. Simulation provides total control for demo scenarios. |
 | 6 | Twilio for real SMS | Fully simulated local logging | Demonstrates ability to integrate real-world async communication systems; highly impressive during live demos. |
